@@ -5,7 +5,7 @@ springBoot = "4.1.2"
 vaadin-base = "25.3.5"
 kotlinPoet = "2.4.0"
 jooq = "3.21.8"
-karibu = "2.7.3"
+karibu = "2.8.0"
 greenmail = "2.1.16"
 
 [libraries]
