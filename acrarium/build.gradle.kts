@@ -26,6 +26,7 @@ dependencies {
         implementation(it)
         testImplementation(it)
     }
+    implementation(platform(springLibs.jackson.jacksonBom))
     implementation(springLibs.spring.springBootStarterWeb)
     implementation(springLibs.spring.springBootStarterSecurity)
     implementation(springLibs.spring.springBootStarterMail)
