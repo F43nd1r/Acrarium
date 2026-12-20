@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2020-2022 Lukas Morawietz (https://github.com/F43nd1r)
+ * (C) Copyright 2020-2026 Lukas Morawietz (https://github.com/F43nd1r)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,7 +15,6 @@
  */
 package com.faendir.acra.navigation
 
-import com.googlecode.gentyref.GenericTypeReflector
 import com.vaadin.flow.component.Component
 import com.vaadin.flow.di.Lookup
 import com.vaadin.flow.router.Route
@@ -63,8 +62,8 @@ class SpringRouteConfigurationInitializer : AbstractRouteRegistryInitializer() {
         navigationTarget: Class<out Component?>
     ): Boolean {
         return when {
-            GenericTypeReflector.isSuperType(navigationTarget, configuredNavigationTarget) -> true
-            GenericTypeReflector.isSuperType(configuredNavigationTarget, navigationTarget) -> {
+            navigationTarget.isAssignableFrom(configuredNavigationTarget) -> true
+            configuredNavigationTarget.isAssignableFrom(navigationTarget) -> {
                 routeConfiguration.removeRoute(configuredNavigationTarget)
                 routeConfiguration.setAnnotatedRoute(navigationTarget)
                 true
