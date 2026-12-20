@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2019-2021 Lukas Morawietz (https://github.com/F43nd1r)
+ * (C) Copyright 2019-2026 Lukas Morawietz (https://github.com/F43nd1r)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,7 +15,6 @@
  */
 package com.faendir.acra.ui.component
 
-import com.googlecode.gentyref.GenericTypeReflector
 import com.vaadin.flow.component.Component
 import com.vaadin.flow.component.Composite
 import com.vaadin.flow.internal.ReflectTools
@@ -44,8 +43,8 @@ abstract class SpringComposite<T : Component> : Composite<T>() {
         private fun findContentType(
             compositeClass: Class<out Composite<*>?>
         ): Class<out Component> {
-            val type = GenericTypeReflector.getTypeParameter(compositeClass.genericSuperclass, Composite::class.java.typeParameters[0])
-            if (type is Class<*> || type is ParameterizedType) return GenericTypeReflector.erase(type).asSubclass(Component::class.java)
+            val type = ReflectTools.getTypeParameter(compositeClass.genericSuperclass, Composite::class.java.typeParameters[0])
+            if (type is Class<*> || type is ParameterizedType) return ReflectTools.erase(type).asSubclass(Component::class.java)
             throw IllegalStateException(getExceptionMessage(type))
         }
 
