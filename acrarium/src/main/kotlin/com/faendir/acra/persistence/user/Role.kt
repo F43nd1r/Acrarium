@@ -21,7 +21,12 @@ enum class Role : GrantedAuthority {
     ADMIN,
     USER,
     REPORTER,
-    API;
+    API,
+
+    /**
+     * Technical user used by agents to read app information via the MCP endpoint.
+     */
+    MCP;
 
     override fun getAuthority(): String = "ROLE_$name"
 }

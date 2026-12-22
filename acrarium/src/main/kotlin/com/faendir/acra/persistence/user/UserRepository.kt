@@ -127,8 +127,11 @@ class UserRepository(private val jooq: DSLContext, private val passwordEncoder: 
 
     fun hasAnyAdmin(): Boolean = jooq.selectOne().from(USER_ROLES).where(USER_ROLES.ROLES.eq(Role.ADMIN.name)).limit(1).fetchValue() != null
 
+    /**
+     * @return a provider for all users with the given role
+     */
     @PreAuthorize("isAdmin()")
-    fun getProvider(): AcrariumDataProvider<UserAuthorities, Nothing, UserAuthorities.Sort> =
+    fun getProvider(role: Role = Role.USER): AcrariumDataProvider<UserAuthorities, Nothing, UserAuthorities.Sort> =
         object : AcrariumDataProvider<UserAuthorities, Nothing, UserAuthorities.Sort>() {
             private val USERNAME_FROM_ROLE = USER_ROLES.USER_USERNAME.NOT_NULL.`as`("username_from_role")
             override fun fetch(
@@ -144,7 +147,7 @@ class UserRepository(private val jooq: DSLContext, private val passwordEncoder: 
                     USER_PERMISSIONS.LEVEL,
                 )
                     .from(
-                        DSL.selectDistinct(USERNAME_FROM_ROLE).from(USER_ROLES).where(USER_ROLES.ROLES.eq(Role.USER.name))
+                        DSL.selectDistinct(USERNAME_FROM_ROLE).from(USER_ROLES).where(USER_ROLES.ROLES.eq(role.name))
                             .orderBy(sort.asOrderFields())
                             .offset(offset)
                             .limit(limit)
@@ -167,7 +170,7 @@ class UserRepository(private val jooq: DSLContext, private val passwordEncoder: 
                     .stream()
 
             override fun size(filters: Set<Nothing>): Int =
-                jooq.select(DSL.countDistinct(USER_ROLES.USER_USERNAME)).from(USER_ROLES).where(USER_ROLES.ROLES.eq(Role.USER.name)).fetchValue() ?: 0
+                jooq.select(DSL.countDistinct(USER_ROLES.USER_USERNAME)).from(USER_ROLES).where(USER_ROLES.ROLES.eq(role.name)).fetchValue() ?: 0
         }
 }
 

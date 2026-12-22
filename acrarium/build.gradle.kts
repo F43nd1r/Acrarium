@@ -55,6 +55,7 @@ dependencies {
     implementation(springLibs.jackson3.jacksonModuleKotlin)
     implementation(libs.kotlin.logging)
     implementation(libs.springdoc)
+    implementation(libs.mcp)
     implementation(springLibs.aspectj.aspectjweaver)
     developmentOnly(springLibs.spring.springBootDevtools)
     developmentOnly(vaadinLibs.vaadin.vaadinDev)

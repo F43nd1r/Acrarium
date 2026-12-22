@@ -102,6 +102,8 @@ class CustomMethodSecurityExpressionRoot(
 
     fun isApi() = SecurityUtils.hasRole(Role.API)
 
+    fun isMcp() = SecurityUtils.hasRole(Role.MCP)
+
     fun isCurrentUser(username: String) = SecurityUtils.getUsername() == username
 
     @JvmName("hasViewPermission")
