@@ -15,6 +15,7 @@
  */
 package com.faendir.acra.security
 
+import com.faendir.acra.mcp.McpServerConfiguration.Companion.MCP_PATH
 import com.faendir.acra.persistence.user.Role
 import com.faendir.acra.persistence.user.UserRepository
 import com.faendir.acra.rest.RestApiInterface.Companion.API_PATH
@@ -36,6 +37,7 @@ import org.springframework.security.config.Customizer
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
+import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.core.Authentication
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.Http403ForbiddenEntryPoint
@@ -90,6 +92,17 @@ class WebSecurityConfiguration(private val userRepository: UserRepository) {
 
     @Bean
     @Order(3)
+    fun mcpSecurityChain(http: HttpSecurity): SecurityFilterChain =
+        http.securityMatcher("/$MCP_PATH")
+            .csrf { it.disable() }
+            .anonymous { it.disable() }
+            .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+            .authorizeHttpRequests { it.anyRequest().hasRole(Role.MCP.name) }
+            .httpBasic(Customizer.withDefaults())
+            .build()
+
+    @Bean
+    @Order(4)
     fun actuatorSecurityChain(http: HttpSecurity): SecurityFilterChain =
         http.securityMatcher(OrRequestMatcher(
             EndpointRequest.toAnyEndpoint(),
@@ -106,7 +119,7 @@ class WebSecurityConfiguration(private val userRepository: UserRepository) {
             .build()
 
     @Bean
-    @Order(4)
+    @Order(5)
     fun vaadinSecurityChain(http: HttpSecurity): SecurityFilterChain =
         http.authorizeHttpRequests { it.requestMatchers("/images/**", "/favicon.ico").permitAll() }
             .with(VaadinSecurityConfigurer.vaadin()) { vaadin -> vaadin.loginView(LoginView::class.java) }

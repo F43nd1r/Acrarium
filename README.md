@@ -14,6 +14,21 @@ A Backend for [ACRA](https://github.com/ACRA/acra) written in Kotlin using Sprin
 
 See [Wiki Setup guide](https://github.com/F43nd1r/acra-backend/wiki/Setup-guide)
 
+# MCP Server
+
+Acrarium provides a read-only [MCP](https://modelcontextprotocol.io) server at `/mcp` (streamable HTTP, stateless), so AI agents can browse apps, bugs and reports.
+
+1. As an administrator, open the *User Manager* and create a new user in the *MCP Users* section.
+   Select the apps the agent may access; this can be changed at any time with the checkboxes in the grid.
+2. Take note of the generated credentials. The password cannot be viewed later, but it can be regenerated (key button).
+3. Configure your agent to use HTTP basic authentication, e.g. for Claude Code:
+   ```
+   claude mcp add --transport http acrarium https://your-acrarium-host/mcp --header "Authorization: Basic <base64 of username:password>"
+   ```
+
+Available tools: `list_apps`, `list_bugs`, `get_bug`, `list_reports`, `get_report` (de-obfuscates stacktraces if a mapping was uploaded) and `get_report_statistics`.
+MCP users can neither log into the UI nor use the REST API.
+
 # Screenshots
 
 ###### Listing reports
