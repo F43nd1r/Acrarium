@@ -169,7 +169,7 @@ class AppRepository(private val jooq: DSLContext, private val userRepository: Us
     private fun hasViewPermission(): Condition {
         val permissions = SecurityUtils.getAuthorities().filterIsInstance<Permission>()
         return if (SecurityUtils.hasRole(Role.ADMIN)) {
-            APP.ID.notIn(permissions.filter { it.level == Permission.Level.NONE }.map { it.appId })
+            APP.ID.notIn(permissions.filter { it.level < Permission.Level.VIEW }.map { it.appId })
         } else {
             APP.ID.`in`(permissions.filter { it.level >= Permission.Level.VIEW }.map { it.appId })
         }

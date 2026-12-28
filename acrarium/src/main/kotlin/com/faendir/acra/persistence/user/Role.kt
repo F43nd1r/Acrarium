@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2022 Lukas Morawietz (https://github.com/F43nd1r)
+ * (C) Copyright 2022-2026 Lukas Morawietz (https://github.com/F43nd1r)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,7 +21,12 @@ enum class Role : GrantedAuthority {
     ADMIN,
     USER,
     REPORTER,
-    API;
+    API,
+
+    /**
+     * Allows reading raw report content, which can contain personal data, via the MCP endpoint.
+     */
+    MCP_REPORT_CONTENT;
 
     override fun getAuthority(): String = "ROLE_$name"
 }

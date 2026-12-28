@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2020-2024 Lukas Morawietz (https://github.com/F43nd1r)
+ * (C) Copyright 2020-2026 Lukas Morawietz (https://github.com/F43nd1r)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -86,6 +86,16 @@ class UserManager(private val userRepository: UserRepository, private val appRep
                     }
                 }) {
                     setCaption(Messages.API)
+                }
+                column(ComponentRenderer { user: UserAuthorities ->
+                    Checkbox(user.roles.contains(Role.MCP_REPORT_CONTENT)).apply {
+                        addValueChangeListener {
+                            userRepository.setRole(user.username, Role.MCP_REPORT_CONTENT, it.value)
+                            dataProvider.refreshAll()
+                        }
+                    }
+                }) {
+                    setCaption(Messages.MCP_REPORT_CONTENT)
                 }
                 forEach(appRepository.getAllNames()) { app ->
                     column(ComponentRenderer { user: UserAuthorities ->

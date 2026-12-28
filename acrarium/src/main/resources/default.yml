@@ -27,6 +27,21 @@ server:
   context-path: ''
 
 spring:
+  ai:
+    mcp:
+      server:
+        name: acrarium
+        protocol: STATELESS
+        capabilities:
+          resource: false
+          prompt: false
+          completion: false
+        instructions: |
+          Acrarium is a backend for ACRA, collecting crash reports of Android apps.
+          Reports are grouped into bugs (same exception and crash location) per app.
+          Typical workflow: list_apps -> list_bugs (e.g. unsolvedOnly, sorted by REPORT_COUNT) -> get_bug -> list_reports with bugId -> get_report.
+          Use get_report_statistics to find out which Android versions, devices or app versions are affected.
+          You only see the apps an administrator granted you access to. All tools are read-only.
   liquibase:
     changelog: "classpath:db/db.changelog-master.yml"
   mail:

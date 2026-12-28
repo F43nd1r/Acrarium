@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test
 import org.testcontainers.containers.MySQLContainer
 import org.testcontainers.utility.DockerImageName
 import strikt.api.expectThat
+import strikt.assertions.containsExactlyInAnyOrder
 import strikt.assertions.isEqualTo
 
 class LiquibaseMigrationTest {
@@ -68,6 +69,85 @@ class LiquibaseMigrationTest {
                         }
 
                         liquibase.update(Contexts(), LabelExpression())
+                    }
+                }
+            }
+    }
+
+    @Test
+    fun `should replace mcp role with permission level`() = testUserMigration(
+        changeSetId = "2.0.0-replace-mcp-role-with-permission-level",
+        rolesBefore = listOf("mcp-only" to "MCP", "mcp-and-ui" to "MCP", "mcp-and-ui" to "USER", "ui-only" to "USER", "reporter1" to "REPORTER"),
+        permissionsBefore = listOf(
+            Triple("mcp-only", 1, "EDIT"), Triple("mcp-only", 2, "NONE"), Triple("mcp-and-ui", 1, "EDIT"), Triple("ui-only", 1, "VIEW")
+        ),
+        rolesAfter = listOf("mcp-only" to "USER", "mcp-and-ui" to "USER", "ui-only" to "USER", "reporter1" to "REPORTER"),
+        permissionsAfter = listOf(
+            Triple("mcp-only", 1, "MCP"), Triple("mcp-only", 2, "NONE"), Triple("mcp-and-ui", 1, "EDIT"), Triple("ui-only", 1, "VIEW")
+        ),
+    )
+
+    @Test
+    fun `should replace report content level with role without granting access to further report content`() = testUserMigration(
+        changeSetId = "2.0.0-replace-mcp-with-report-content-level-with-role",
+        rolesBefore = listOf("raw-only" to "USER", "raw-and-view" to "USER", "raw-admin" to "USER", "raw-admin" to "ADMIN", "mcp" to "USER"),
+        permissionsBefore = listOf(
+            Triple("raw-only", 1, "MCP_WITH_REPORT_CONTENT"), Triple("raw-only", 2, "NONE"),
+            Triple("raw-and-view", 1, "MCP_WITH_REPORT_CONTENT"), Triple("raw-and-view", 2, "VIEW"),
+            Triple("raw-admin", 1, "MCP_WITH_REPORT_CONTENT"), Triple("mcp", 1, "MCP")
+        ),
+        rolesAfter = listOf(
+            "raw-only" to "USER", "raw-only" to "MCP_REPORT_CONTENT", "raw-and-view" to "USER", "raw-admin" to "USER", "raw-admin" to "ADMIN", "mcp" to "USER"
+        ),
+        permissionsAfter = listOf(
+            Triple("raw-only", 1, "MCP"), Triple("raw-only", 2, "NONE"),
+            Triple("raw-and-view", 1, "MCP"), Triple("raw-and-view", 2, "VIEW"),
+            Triple("raw-admin", 1, "MCP"), Triple("mcp", 1, "MCP")
+        ),
+    )
+
+    private fun testUserMigration(
+        changeSetId: String,
+        rolesBefore: List<Pair<String, String>>,
+        permissionsBefore: List<Triple<String, Int, String>>,
+        rolesAfter: List<Pair<String, String>>,
+        permissionsAfter: List<Triple<String, Int, String>>,
+    ) {
+        MySQLContainer(DockerImageName.parse("mysql:8.0.39"))
+            .withDatabaseName("acrarium")
+            .withCommand("--log-bin-trust-function-creators=1")
+            .use { container ->
+                container.start()
+                container.createConnection("").use { connection ->
+                    val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
+                    Liquibase("db/db.changelog-master.yml", ClassLoaderResourceAccessor(), database).use { liquibase ->
+                        val previousChangeSets = liquibase.listUnrunChangeSets(Contexts(), LabelExpression()).indexOfFirst { it.id == changeSetId }
+                        liquibase.update(previousChangeSets, Contexts(), LabelExpression())
+                        connection.createStatement().use { statement ->
+                            val usernames = rolesBefore.map { it.first } + "reporter1" + "reporter2"
+                            statement.executeUpdate("INSERT INTO user (username, password) VALUES " + usernames.distinct().joinToString { "('$it', '')" })
+                            statement.executeUpdate("INSERT INTO app (id, name, reporter_username) VALUES (1, 'app1', 'reporter1'), (2, 'app2', 'reporter2')")
+                            statement.executeUpdate(
+                                "INSERT INTO user_roles (user_username, roles) VALUES " + rolesBefore.joinToString { (user, role) -> "('$user', '$role')" }
+                            )
+                            statement.executeUpdate(
+                                "INSERT INTO user_permissions (user_username, app_id, level) VALUES " +
+                                        permissionsBefore.joinToString { (user, app, level) -> "('$user', $app, '$level')" }
+                            )
+                        }
+
+                        liquibase.update(Contexts(), LabelExpression())
+
+                        connection.createStatement().use { statement ->
+                            val roles = statement.executeQuery("SELECT user_username, roles FROM user_roles").use { result ->
+                                generateSequence { if (result.next()) result.getString(1) to result.getString(2) else null }.toList()
+                            }
+                            expectThat(roles).containsExactlyInAnyOrder(rolesAfter)
+                            val permissions = statement.executeQuery("SELECT user_username, app_id, level FROM user_permissions").use { result ->
+                                generateSequence { if (result.next()) Triple(result.getString(1), result.getInt(2), result.getString(3)) else null }.toList()
+                            }
+                            expectThat(permissions).containsExactlyInAnyOrder(permissionsAfter)
+                        }
                     }
                 }
             }

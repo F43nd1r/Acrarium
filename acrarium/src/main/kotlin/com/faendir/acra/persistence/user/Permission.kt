@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2022 Lukas Morawietz (https://github.com/F43nd1r)
+ * (C) Copyright 2022-2026 Lukas Morawietz (https://github.com/F43nd1r)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -26,8 +26,16 @@ data class Permission(
         return "PERMISSION_" + level.name + "_" + appId
     }
 
+    /**
+     * Ordered, each level includes the previous ones.
+     */
     enum class Level {
         NONE,
+
+        /**
+         * Read access via the MCP endpoint only, but neither via UI nor REST API.
+         */
+        MCP,
         VIEW,
         EDIT,
         ADMIN
