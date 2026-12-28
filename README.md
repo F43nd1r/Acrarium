@@ -18,16 +18,21 @@ See [Wiki Setup guide](https://github.com/F43nd1r/acra-backend/wiki/Setup-guide)
 
 Acrarium provides a read-only [MCP](https://modelcontextprotocol.io) server at `/mcp` (streamable HTTP, stateless), so AI agents can browse apps, bugs and reports.
 
-1. As an administrator, open the *User Manager* and create a new user in the *MCP Users* section.
-   Select the apps the agent may access; this can be changed at any time with the checkboxes in the grid.
-2. Take note of the generated credentials. The password cannot be viewed later, but it can be regenerated (key button).
-3. Configure your agent to use HTTP basic authentication, e.g. for Claude Code:
+1. As an administrator, open the *User Manager* and check *MCP Access* for a user. Agents have access to the same apps as their user.
+   For a dedicated agent user, create a new user, uncheck *UI Access* and grant *VIEW* permission for the desired apps.
+2. Configure your agent to use HTTP basic authentication, e.g. for Claude Code:
    ```
    claude mcp add --transport http acrarium https://your-acrarium-host/mcp --header "Authorization: Basic <base64 of username:password>"
    ```
 
 Available tools: `list_apps`, `list_bugs`, `get_bug`, `list_reports`, `get_report` (de-obfuscates stacktraces if a mapping was uploaded) and `get_report_statistics`.
-MCP users can neither log into the UI nor use the REST API.
+
+### Sensitive data
+
+Agents usually forward everything they read to a model provider. Therefore, raw report content (including logcat, custom data, user email and user comment) is not accessible via MCP by default.
+Note that exception messages, stacktraces and installation ids are always included, so make sure your app does not put personal data into exception messages.
+
+To provide the raw report content with an additional tool `get_report_content`, set `acrarium.mcp.expose-report-content=true`. This applies to all users with MCP access.
 
 # Screenshots
 

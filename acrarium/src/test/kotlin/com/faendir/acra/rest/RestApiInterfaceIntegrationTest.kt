@@ -90,6 +90,16 @@ class RestApiInterfaceIntegrationTest(
     }
 
     @Test
+    fun `should list apps for users without ui access`() {
+        withAuth(Role.ADMIN) { userRepository.setRole(username, Role.USER, false) }
+
+        val result = restTemplate.getForEntity("http://localhost:$port/api/apps", String::class.java)
+
+        expectThat(result.statusCode).isEqualTo(HttpStatus.OK)
+        expectThat(result.body).isEqualTo("[$appId]")
+    }
+
+    @Test
     fun `should return 200 with app for known app id`() {
         val result = restTemplate.getForEntity("http://localhost:$port/api/apps/$appId", JsonNode::class.java)
 

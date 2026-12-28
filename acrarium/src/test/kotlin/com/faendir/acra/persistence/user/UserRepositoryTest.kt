@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2022-2023 Lukas Morawietz (https://github.com/F43nd1r)
+ * (C) Copyright 2022-2026 Lukas Morawietz (https://github.com/F43nd1r)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -332,17 +332,21 @@ class UserRepositoryTest(
         }
 
         @Test
-        fun `should return all users with USER role including authorities`() {
+        fun `should return all users except reporters including authorities`() {
             val u1 = testDataBuilder.createUser(roles = arrayOf(Role.USER))
             val appId = testDataBuilder.createApp()
             userRepository.setPermission(u1, appId, Permission.Level.EDIT)
             val u2 = testDataBuilder.createUser(roles = arrayOf(Role.USER, Role.ADMIN))
+            val u3 = testDataBuilder.createUser(roles = arrayOf(Role.MCP))
+            val u4 = testDataBuilder.createUser()
             testDataBuilder.createUser(roles = arrayOf(Role.REPORTER))
 
-            expectThat(provider.size(emptySet())).isEqualTo(2)
+            expectThat(provider.size(emptySet())).isEqualTo(4)
             expectThat(provider.fetch(emptySet(), emptyList(), 0, 10).toList()).containsExactlyInAnyOrder(
                 UserAuthorities(u1, setOf(Role.USER), setOf(Permission(appId, Permission.Level.EDIT))),
-                UserAuthorities(u2, setOf(Role.USER, Role.ADMIN), emptySet())
+                UserAuthorities(u2, setOf(Role.USER, Role.ADMIN), emptySet()),
+                UserAuthorities(u3, setOf(Role.MCP), emptySet()),
+                UserAuthorities(u4, emptySet(), emptySet()),
             )
         }
 

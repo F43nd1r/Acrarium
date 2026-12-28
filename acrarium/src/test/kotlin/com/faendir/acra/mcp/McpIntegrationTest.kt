@@ -23,9 +23,9 @@ import com.faendir.acra.persistence.user.Permission
 import com.faendir.acra.persistence.user.Role
 import com.faendir.acra.persistence.user.UserRepository
 import com.faendir.acra.withAuth
+import io.modelcontextprotocol.json.McpJsonDefaults
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.resttestclient.TestRestTemplate
 import org.springframework.boot.test.context.SpringBootTest
@@ -36,46 +36,110 @@ import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
+import org.springframework.test.context.TestPropertySource
 import strikt.api.expectThat
+import strikt.assertions.all
+import strikt.assertions.contains
+import strikt.assertions.containsExactly
 import strikt.assertions.containsExactlyInAnyOrder
+import strikt.assertions.doesNotContain
 import strikt.assertions.isEqualTo
 import strikt.assertions.isFalse
-import strikt.assertions.isNotNull
 import strikt.assertions.isTrue
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.convertValue
 import java.util.*
 import kotlin.properties.Delegates
 
-@AcrariumTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class McpIntegrationTest(
-    @Autowired private val testDataBuilder: TestDataBuilder,
-    @Autowired private val userRepository: UserRepository,
-    @Autowired private val mcpUserService: McpUserService,
-    @Autowired private val jsonMapper: JsonMapper,
-    @LocalServerPort private val port: Int,
+private const val PASSWORD = "password"
+private const val SENSITIVE = "sensitive@example.com"
+
+abstract class McpIntegrationTestBase(
+    private val testDataBuilder: TestDataBuilder,
+    protected val userRepository: UserRepository,
+    private val jsonMapper: JsonMapper,
+    protected val port: Int,
 ) {
-    private val url get() = "http://localhost:$port/mcp"
-    private lateinit var credentials: McpCredentials
-    private var accessibleApp by Delegates.notNull<AppId>()
-    private var accessibleBug by Delegates.notNull<BugId>()
-    private lateinit var accessibleReport: String
-    private var hiddenApp by Delegates.notNull<AppId>()
-    private var hiddenBug by Delegates.notNull<BugId>()
-    private lateinit var hiddenReport: String
+    protected lateinit var username: String
+    protected var accessibleApp by Delegates.notNull<AppId>()
+    protected var accessibleBug by Delegates.notNull<BugId>()
+    protected lateinit var accessibleReport: String
+    protected var hiddenApp by Delegates.notNull<AppId>()
+    protected var hiddenBug by Delegates.notNull<BugId>()
+    protected lateinit var hiddenReport: String
 
     @BeforeEach
     fun setup() {
         withAuth(Role.ADMIN) {
             accessibleApp = testDataBuilder.createApp()
             accessibleBug = testDataBuilder.createBug(accessibleApp)
-            accessibleReport = testDataBuilder.createReport(accessibleApp, accessibleBug, content = """{"REPORT_ID": "x", "LOGCAT": "some log", "ANDROID_VERSION": "14"}""")
+            accessibleReport = testDataBuilder.createReport(accessibleApp, accessibleBug, content = """{"LOGCAT": "some log", "USER_EMAIL": "$SENSITIVE", "NOTHING": null}""")
             hiddenApp = testDataBuilder.createApp()
             hiddenBug = testDataBuilder.createBug(hiddenApp)
             hiddenReport = testDataBuilder.createReport(hiddenApp, hiddenBug)
-            credentials = mcpUserService.create("mcp-${UUID.randomUUID()}", listOf(accessibleApp))!!
+            username = "mcp-${UUID.randomUUID()}"
+            userRepository.create(username, PASSWORD, null, Role.MCP)
+            userRepository.setPermission(username, accessibleApp, Permission.Level.VIEW)
         }
     }
+
+    protected fun JsonNode.items(): List<JsonNode> = (0 until size()).map { get(it) }
+
+    protected fun mcpTemplate() = TestRestTemplate().withBasicAuth(username, PASSWORD)
+
+    protected fun rpc(method: String, params: Map<String, Any?>? = null) =
+        listOfNotNull("jsonrpc" to "2.0", "id" to 1, "method" to method, params?.let { "params" to it }).toMap()
+
+    protected fun post(template: TestRestTemplate, body: Any): ResponseEntity<String> {
+        val headers = HttpHeaders().apply {
+            contentType = MediaType.APPLICATION_JSON
+            accept = listOf(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+        }
+        return template.exchange("http://localhost:$port/mcp", HttpMethod.POST, HttpEntity(body, headers), String::class.java)
+    }
+
+    protected fun request(body: Any): JsonNode {
+        val response = post(mcpTemplate(), body)
+        expectThat(response.statusCode).isEqualTo(HttpStatus.OK)
+        val json = jsonMapper.readTree(response.body)
+        expectThat(json.has("error")).describedAs("error: ${json["error"]}").isFalse()
+        return json["result"]
+    }
+
+    protected fun listTools(): Map<String, JsonNode> = request(rpc("tools/list"))["tools"].items().associateBy { it["name"].asString() }
+
+    protected fun callToolRaw(name: String, arguments: Map<String, Any?>): JsonNode =
+        request(rpc("tools/call", mapOf("name" to name, "arguments" to arguments)))
+
+    /**
+     * Also validates the result as received by the client against the advertised output schema, as strict clients reject mismatches.
+     */
+    protected fun callTool(name: String, arguments: Map<String, Any?> = emptyMap()): JsonNode {
+        val result = callToolRaw(name, arguments)
+        expectThat(result["isError"]?.asBoolean() ?: false).describedAs("tool error: ${result["content"]}").isFalse()
+        val validation = McpJsonDefaults.getSchemaValidator().validate(
+            jsonMapper.convertValue<Map<String, Any>>(listTools().getValue(name)["outputSchema"]),
+            jsonMapper.convertValue<Map<String, Any>>(result["structuredContent"]),
+        )
+        expectThat(validation.valid()).describedAs("schema violation: ${validation.errorMessage()}").isTrue()
+        return result["structuredContent"]
+    }
+
+    protected fun expectToolError(name: String, arguments: Map<String, Any?>): String {
+        val result = callToolRaw(name, arguments)
+        expectThat(result["isError"]?.asBoolean() ?: false).describedAs("isError of $result").isTrue()
+        return result["content"].items().first()["text"].asString()
+    }
+}
+
+@AcrariumTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class McpIntegrationTest(
+    @Autowired testDataBuilder: TestDataBuilder,
+    @Autowired userRepository: UserRepository,
+    @Autowired jsonMapper: JsonMapper,
+    @LocalServerPort port: Int,
+) : McpIntegrationTestBase(testDataBuilder, userRepository, jsonMapper, port) {
 
     @Test
     fun `should reject unauthenticated requests`() {
@@ -86,7 +150,7 @@ class McpIntegrationTest(
 
     @Test
     fun `should reject wrong password`() {
-        val response = post(TestRestTemplate().withBasicAuth(credentials.username, "wrong"), rpc("tools/list"))
+        val response = post(TestRestTemplate().withBasicAuth(username, "wrong"), rpc("tools/list"))
 
         expectThat(response.statusCode).isEqualTo(HttpStatus.UNAUTHORIZED)
     }
@@ -121,22 +185,28 @@ class McpIntegrationTest(
         )
 
         expectThat(result["serverInfo"]["name"].asString()).isEqualTo("acrarium")
-        expectThat(result["capabilities"]["tools"]).isNotNull()
+        expectThat(result["instructions"].asString()).contains("list_apps")
+        expectThat(result["capabilities"].propertyNames().filter { it != "logging" }).containsExactly("tools")
     }
 
     @Test
     fun `should list tools`() {
-        val result = request(rpc("tools/list"))
+        val tools = listTools()
 
-        expectThat(result["tools"].items().map { it["name"].asString() }).containsExactlyInAnyOrder(
-            "list_apps", "list_bugs", "get_bug", "list_reports", "get_report", "get_report_statistics"
-        )
-        expectThat(result["tools"].items().all { it["annotations"]["readOnlyHint"].asBoolean() }).isTrue()
+        expectThat(tools.keys).containsExactlyInAnyOrder("list_apps", "list_bugs", "get_bug", "list_reports", "get_report", "get_report_statistics")
+        expectThat(tools.values).all {
+            get { this["annotations"]["readOnlyHint"].asBoolean() }.isTrue()
+            get { this["outputSchema"]["type"].asString() }.isEqualTo("object")
+        }
+        expectThat(tools.getValue("list_bugs")["inputSchema"]) {
+            get { this["required"].items().map { it.asString() } }.containsExactly("appId")
+            get { this["properties"]["sort"]["enum"].items().map { it.asString() } }.contains("REPORT_COUNT")
+        }
     }
 
     @Test
     fun `should only list accessible apps`() {
-        val apps = callTool("list_apps")
+        val apps = callTool("list_apps")["apps"]
 
         expectThat(apps.items().map { it["id"].asInt() }).containsExactlyInAnyOrder(accessibleApp.value)
         expectThat(apps.items().first()["reportCount"].asInt()).isEqualTo(1)
@@ -144,7 +214,7 @@ class McpIntegrationTest(
 
     @Test
     fun `should list bugs of accessible app`() {
-        val page = callTool("list_bugs", mapOf("app_id" to accessibleApp.value, "unsolved_only" to true))
+        val page = callTool("list_bugs", mapOf("appId" to accessibleApp.value, "unsolvedOnly" to true, "sort" to "REPORT_COUNT"))
 
         expectThat(page["total"].asInt()).isEqualTo(1)
         expectThat(page["items"].items().map { it["id"].asInt() }).containsExactlyInAnyOrder(accessibleBug.value)
@@ -152,12 +222,12 @@ class McpIntegrationTest(
 
     @Test
     fun `should deny listing bugs of hidden app`() {
-        expectToolError("list_bugs", mapOf("app_id" to hiddenApp.value))
+        expectToolError("list_bugs", mapOf("appId" to hiddenApp.value))
     }
 
     @Test
     fun `should get accessible bug`() {
-        val bug = callTool("get_bug", mapOf("bug_id" to accessibleBug.value))
+        val bug = callTool("get_bug", mapOf("bugId" to accessibleBug.value))
 
         expectThat(bug["id"].asInt()).isEqualTo(accessibleBug.value)
         expectThat(bug["appId"].asInt()).isEqualTo(accessibleApp.value)
@@ -166,12 +236,12 @@ class McpIntegrationTest(
 
     @Test
     fun `should deny getting hidden bug`() {
-        expectToolError("get_bug", mapOf("bug_id" to hiddenBug.value))
+        expectThat(expectToolError("get_bug", mapOf("bugId" to hiddenBug.value))).isEqualTo(expectToolError("get_bug", mapOf("bugId" to Int.MAX_VALUE)))
     }
 
     @Test
     fun `should list reports of bug`() {
-        val page = callTool("list_reports", mapOf("app_id" to accessibleApp.value, "bug_id" to accessibleBug.value))
+        val page = callTool("list_reports", mapOf("appId" to accessibleApp.value, "bugId" to accessibleBug.value))
 
         expectThat(page["total"].asInt()).isEqualTo(1)
         expectThat(page["items"].items().first()["id"].asString()).isEqualTo(accessibleReport)
@@ -179,29 +249,44 @@ class McpIntegrationTest(
 
     @Test
     fun `should not list reports of hidden bug via accessible app`() {
-        val page = callTool("list_reports", mapOf("app_id" to accessibleApp.value, "bug_id" to hiddenBug.value))
+        val page = callTool("list_reports", mapOf("appId" to accessibleApp.value, "bugId" to hiddenBug.value))
 
         expectThat(page["total"].asInt()).isEqualTo(0)
     }
 
     @Test
-    fun `should get report with selected content fields`() {
-        val report = callTool("get_report", mapOf("report_id" to accessibleReport, "content_fields" to listOf("LOGCAT")))
+    fun `should get report without sensitive content`() {
+        val report = callTool("get_report", mapOf("reportId" to accessibleReport))
 
         expectThat(report["id"].asString()).isEqualTo(accessibleReport)
         expectThat(report["stacktrace"].asString().isNotBlank()).isTrue()
-        expectThat(report["content"]["LOGCAT"].asString()).isEqualTo("some log")
-        expectThat(report["content"].has("ANDROID_VERSION")).isFalse()
+        expectThat(report.toString()) {
+            not().contains(SENSITIVE)
+            not().contains("some log")
+        }
+        expectThat(report.propertyNames()) {
+            doesNotContain("content", "userEmail", "userComment")
+        }
+    }
+
+    @Test
+    fun `should not provide raw report content by default`() {
+        val response = post(mcpTemplate(), rpc("tools/call", mapOf("name" to "get_report_content", "arguments" to mapOf("reportId" to accessibleReport))))
+
+        expectThat(response.body!!) {
+            contains("error")
+            not().contains(SENSITIVE)
+        }
     }
 
     @Test
     fun `should deny getting hidden report`() {
-        expectToolError("get_report", mapOf("report_id" to hiddenReport))
+        expectToolError("get_report", mapOf("reportId" to hiddenReport))
     }
 
     @Test
     fun `should return report statistics`() {
-        val statistics = callTool("get_report_statistics", mapOf("app_id" to accessibleApp.value, "group_by" to "bug", "days" to 7))
+        val statistics = callTool("get_report_statistics", mapOf("appId" to accessibleApp.value, "groupBy" to "BUG", "days" to 7))
 
         expectThat(statistics["totalReports"].asInt()).isEqualTo(1)
         expectThat(statistics["groups"].items().first()["value"].asString()).isEqualTo(accessibleBug.value.toString())
@@ -209,67 +294,45 @@ class McpIntegrationTest(
 
     @Test
     fun `should report invalid arguments`() {
-        expectToolError("list_bugs", mapOf("app_id" to accessibleApp.value, "limit" to 1000))
+        expectThat(expectToolError("list_bugs", mapOf("appId" to accessibleApp.value, "limit" to 1000))).contains("'limit' must be between")
+        expectToolError("list_bugs", emptyMap())
+        expectToolError("list_bugs", mapOf("appId" to accessibleApp.value, "sort" to "UNKNOWN"))
     }
 
     @Test
     fun `should respect revoked app access`() {
-        withAuth(Role.ADMIN) { userRepository.setPermission(credentials.username, accessibleApp, Permission.Level.NONE) }
+        withAuth(Role.ADMIN) { userRepository.setPermission(username, accessibleApp, Permission.Level.NONE) }
 
-        expectThat(callTool("list_apps").size()).isEqualTo(0)
-        expectToolError("get_report", mapOf("report_id" to accessibleReport))
+        expectThat(callTool("list_apps")["apps"].size()).isEqualTo(0)
+        expectToolError("get_report", mapOf("reportId" to accessibleReport))
+    }
+}
+
+@AcrariumTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@TestPropertySource(properties = ["acrarium.mcp.expose-report-content=true"])
+class McpReportContentIntegrationTest(
+    @Autowired testDataBuilder: TestDataBuilder,
+    @Autowired userRepository: UserRepository,
+    @Autowired jsonMapper: JsonMapper,
+    @LocalServerPort port: Int,
+) : McpIntegrationTestBase(testDataBuilder, userRepository, jsonMapper, port) {
+    @Test
+    fun `should return raw content`() {
+        val result = callTool("get_report_content", mapOf("reportId" to accessibleReport))
+
+        expectThat(result["content"]["LOGCAT"].asString()).isEqualTo("some log")
+        expectThat(result["content"]["USER_EMAIL"].asString()).isEqualTo(SENSITIVE)
     }
 
     @Test
-    fun `should invalidate old password on regeneration`() {
-        val newCredentials = withAuth(Role.ADMIN) { mcpUserService.regeneratePassword(credentials.username) }
+    fun `should only return selected fields`() {
+        val result = callTool("get_report_content", mapOf("reportId" to accessibleReport, "fields" to listOf("LOGCAT")))
 
-        expectThat(post(mcpTemplate(), rpc("tools/list")).statusCode).isEqualTo(HttpStatus.UNAUTHORIZED)
-        expectThat(post(TestRestTemplate().withBasicAuth(newCredentials.username, newCredentials.rawPassword), rpc("tools/list")).statusCode).isEqualTo(HttpStatus.OK)
+        expectThat(result["content"].propertyNames()).containsExactly("LOGCAT")
     }
 
     @Test
-    fun `should not regenerate password of non mcp user`() {
-        val username = "user-${UUID.randomUUID()}"
-        withAuth(Role.ADMIN) {
-            userRepository.create(username, "password", null, Role.USER)
-            assertThrows<IllegalArgumentException> { mcpUserService.regeneratePassword(username) }
-        }
-    }
-
-    private fun JsonNode.items(): List<JsonNode> = (0 until size()).map { get(it) }
-
-    private fun mcpTemplate() = TestRestTemplate().withBasicAuth(credentials.username, credentials.rawPassword)
-
-    private fun rpc(method: String, params: Map<String, Any?>? = null) =
-        listOfNotNull("jsonrpc" to "2.0", "id" to 1, "method" to method, params?.let { "params" to it }).toMap()
-
-    private fun post(template: TestRestTemplate, body: Any): ResponseEntity<String> {
-        val headers = HttpHeaders().apply {
-            contentType = MediaType.APPLICATION_JSON
-            accept = listOf(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
-        }
-        return template.exchange(url, HttpMethod.POST, HttpEntity(body, headers), String::class.java)
-    }
-
-    private fun request(body: Any): JsonNode {
-        val response = post(mcpTemplate(), body)
-        expectThat(response.statusCode).isEqualTo(HttpStatus.OK)
-        val json = jsonMapper.readTree(response.body)
-        expectThat(json.has("error")).describedAs("error: ${json["error"]}").isFalse()
-        return json["result"]
-    }
-
-    private fun callToolRaw(name: String, arguments: Map<String, Any?>): JsonNode =
-        request(rpc("tools/call", mapOf("name" to name, "arguments" to arguments)))
-
-    private fun callTool(name: String, arguments: Map<String, Any?> = emptyMap()): JsonNode {
-        val result = callToolRaw(name, arguments)
-        expectThat(result["isError"]?.asBoolean() ?: false).describedAs("tool error: ${result["content"]}").isFalse()
-        return jsonMapper.readTree(result["content"].items().first()["text"].asString())
-    }
-
-    private fun expectToolError(name: String, arguments: Map<String, Any?>) {
-        expectThat(callToolRaw(name, arguments)["isError"].asBoolean()).isTrue()
+    fun `should deny content of hidden report`() {
+        expectToolError("get_report_content", mapOf("reportId" to hiddenReport))
     }
 }

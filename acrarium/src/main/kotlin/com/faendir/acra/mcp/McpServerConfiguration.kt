@@ -15,55 +15,22 @@
  */
 package com.faendir.acra.mcp
 
-import io.modelcontextprotocol.json.McpJsonDefaults
-import io.modelcontextprotocol.server.McpServer
-import io.modelcontextprotocol.server.McpStatelessSyncServer
-import io.modelcontextprotocol.server.transport.HttpServletStatelessServerTransport
-import io.modelcontextprotocol.spec.McpSchema
-import org.springframework.beans.factory.ObjectProvider
+import io.modelcontextprotocol.server.McpServer.StatelessSyncSpecification
+import org.springframework.ai.mcp.customizer.McpServerCustomizer
 import org.springframework.boot.info.BuildProperties
-import org.springframework.boot.web.servlet.ServletRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
 /**
- * Exposes a stateless MCP server (streamable HTTP transport) at [MCP_PATH].
- *
- * Authentication is done by spring security (see [com.faendir.acra.security.WebSecurityConfiguration]).
- * The transport blocks on the request thread and tools are executed immediately, so the security context of the request applies to the tools.
+ * The server itself is auto-configured by Spring AI, see spring.ai.mcp.server in default.yml.
  */
 @Configuration
 class McpServerConfiguration {
     @Bean
-    fun mcpTransport(): HttpServletStatelessServerTransport = HttpServletStatelessServerTransport.builder()
-        .jsonMapper(McpJsonDefaults.getMapper())
-        .messageEndpoint("/$MCP_PATH")
-        .build()
-
-    @Bean
-    fun mcpServlet(mcpTransport: HttpServletStatelessServerTransport): ServletRegistrationBean<HttpServletStatelessServerTransport> =
-        ServletRegistrationBean(mcpTransport, "/$MCP_PATH").apply { setName("mcpServlet") }
-
-    @Bean(destroyMethod = "close")
-    fun mcpServer(mcpTransport: HttpServletStatelessServerTransport, mcpTools: McpTools, buildProperties: ObjectProvider<BuildProperties>): McpStatelessSyncServer =
-        McpServer.sync(mcpTransport)
-            .serverInfo("acrarium", buildProperties.ifAvailable?.version ?: "unknown")
-            .instructions(INSTRUCTIONS)
-            .capabilities(McpSchema.ServerCapabilities.builder().tools(false).build())
-            // keep tool execution on the request thread, so the security context is available
-            .immediateExecution(true)
-            .tools(mcpTools.specifications())
-            .build()
+    fun mcpServerVersionCustomizer(buildProperties: BuildProperties): McpServerCustomizer<StatelessSyncSpecification> =
+        McpServerCustomizer { it.serverInfo("acrarium", buildProperties.version ?: "unknown") }
 
     companion object {
         const val MCP_PATH = "mcp"
-
-        private val INSTRUCTIONS = """
-            Acrarium is a backend for ACRA, collecting crash reports of Android apps.
-            Reports are grouped into bugs (same exception and crash location) per app.
-            Typical workflow: list_apps -> list_bugs (e.g. unsolved_only, sorted by report_count) -> get_bug -> list_reports with bug_id -> get_report.
-            Use get_report_statistics to find out which Android versions, devices or app versions are affected.
-            You only see the apps an administrator granted you access to. All tools are read-only.
-        """.trimIndent()
     }
 }

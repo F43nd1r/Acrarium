@@ -65,7 +65,7 @@ class TestDataBuilder(private val jooq: DSLContext, private val randomStringGene
             .execute()
     }
 
-    fun createApp(reporter: String = createUser(), name: String = randomString("test-app")) = jooq.insertInto(APP)
+    fun createApp(reporter: String = createUser(roles = arrayOf(Role.REPORTER)), name: String = randomString("test-app")) = jooq.insertInto(APP)
         .set(APP.REPORTER_USERNAME, reporter)
         .set(APP.NAME, name)
         .returningResult(APP.ID).fetchValue()!!
