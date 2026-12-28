@@ -323,27 +323,26 @@ class McpReportContentIntegrationTest(
     @LocalServerPort port: Int,
 ) : McpIntegrationTestBase(testDataBuilder, userRepository, jsonMapper, port) {
     @BeforeEach
-    fun enableReportContent() = setLevel(accessibleApp, Permission.Level.MCP_WITH_REPORT_CONTENT)
+    fun enableReportContent() = setReportContentEnabled(true)
 
-    private fun setLevel(appId: AppId, level: Permission.Level) = withAuth(Role.ADMIN) { userRepository.setPermission(username, appId, level) }
+    private fun setReportContentEnabled(enabled: Boolean) = withAuth(Role.ADMIN) { userRepository.setRole(username, Role.MCP_REPORT_CONTENT, enabled) }
 
     @ParameterizedTest
-    @EnumSource(Permission.Level::class, names = ["MCP_WITH_REPORT_CONTENT"], mode = EnumSource.Mode.EXCLUDE)
-    fun `should only be available if explicitly granted`(level: Permission.Level) {
+    @EnumSource(Permission.Level::class, names = ["NONE"], mode = EnumSource.Mode.EXCLUDE)
+    fun `should only be available if enabled for the user`(level: Permission.Level) {
+        withAuth(Role.ADMIN) { userRepository.setPermission(username, accessibleApp, level) }
         expectThat(listTools().keys).contains("get_report_content")
+        expectThat(callTool("get_report_content", mapOf("reportId" to accessibleReport)).toString()).contains(SENSITIVE)
 
-        setLevel(accessibleApp, level)
+        setReportContentEnabled(false)
 
         expectThat(listTools().keys).doesNotContain("get_report_content")
         expectThat(expectToolError("get_report_content", mapOf("reportId" to accessibleReport))).not().contains(SENSITIVE)
     }
 
-    @ParameterizedTest
-    @EnumSource(Permission.Level::class, names = ["MCP_WITH_REPORT_CONTENT"], mode = EnumSource.Mode.EXCLUDE)
-    fun `should not be available for other apps`(level: Permission.Level) {
-        setLevel(hiddenApp, level)
-
-        expectToolError("get_report_content", mapOf("reportId" to hiddenReport))
+    @Test
+    fun `should not be available for apps without permission`() {
+        expectThat(expectToolError("get_report_content", mapOf("reportId" to hiddenReport))).not().contains(SENSITIVE)
     }
 
     @Test

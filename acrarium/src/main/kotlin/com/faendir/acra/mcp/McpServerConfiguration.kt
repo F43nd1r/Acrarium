@@ -15,6 +15,7 @@
  */
 package com.faendir.acra.mcp
 
+import com.faendir.acra.persistence.user.Role
 import com.faendir.acra.security.SecurityUtils
 import io.modelcontextprotocol.server.McpServer.StatelessSyncSpecification
 import org.springframework.ai.mcp.customizer.McpServerCustomizer
@@ -31,7 +32,7 @@ class McpServerConfiguration {
     fun mcpServerCustomizer(buildProperties: BuildProperties): McpServerCustomizer<StatelessSyncSpecification> = McpServerCustomizer {
         it.serverInfo("acrarium", buildProperties.version ?: "unknown")
         // only hides the tool, access is enforced by the tool itself
-        it.addToolFilter { _, tool -> tool.name() != REPORT_CONTENT_TOOL_NAME || SecurityUtils.getAuthorities().any { it is McpReportContentPermission } }
+        it.addToolFilter { _, tool -> tool.name() != REPORT_CONTENT_TOOL_NAME || SecurityUtils.hasRole(Role.MCP_REPORT_CONTENT) }
     }
 
     companion object {

@@ -87,10 +87,19 @@ class UserManager(private val userRepository: UserRepository, private val appRep
                 }) {
                     setCaption(Messages.API)
                 }
+                column(ComponentRenderer { user: UserAuthorities ->
+                    Checkbox(user.roles.contains(Role.MCP_REPORT_CONTENT)).apply {
+                        addValueChangeListener {
+                            userRepository.setRole(user.username, Role.MCP_REPORT_CONTENT, it.value)
+                            dataProvider.refreshAll()
+                        }
+                    }
+                }) {
+                    setCaption(Messages.MCP_REPORT_CONTENT)
+                }
                 forEach(appRepository.getAllNames()) { app ->
                     column(ComponentRenderer { user: UserAuthorities ->
                         ComboBox(null, *Permission.Level.values()).apply {
-                            setItemLabelGenerator { if (it == Permission.Level.MCP_WITH_REPORT_CONTENT) getTranslation(Messages.MCP_WITH_REPORT_CONTENT) else it.name }
                             value = user.getPermissionLevel(app.id)
                             addValueChangeListener {
                                 userRepository.setPermission(user.username, app.id, it.value)

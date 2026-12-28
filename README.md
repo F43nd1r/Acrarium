@@ -32,7 +32,7 @@ Available tools: `list_apps`, `list_bugs`, `get_bug`, `list_reports`, `get_repor
 Agents usually forward everything they read to a model provider. Therefore, raw report content (including logcat, custom data, user email and user comment) is not accessible via MCP by default.
 Note that exception messages, stacktraces and installation ids are always included, so make sure your app does not put personal data into exception messages.
 
-To provide the raw report content with an additional tool `get_report_content`, set the access permission of a user for an app to *MCP (with raw data)*. Higher permissions do not include this, so use a separate user if necessary.
+To provide the raw report content with an additional tool `get_report_content`, check *MCP with raw data* for a user in the *User Manager*. It applies to all apps this user can access via MCP.
 
 # Screenshots
 

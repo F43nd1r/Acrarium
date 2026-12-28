@@ -27,7 +27,7 @@ data class Permission(
     }
 
     /**
-     * Ordered, each level includes the previous ones, except for [MCP_WITH_REPORT_CONTENT] which always has to be granted explicitly.
+     * Ordered, each level includes the previous ones.
      */
     enum class Level {
         NONE,
@@ -36,11 +36,6 @@ data class Permission(
          * Read access via the MCP endpoint only, but neither via UI nor REST API.
          */
         MCP,
-
-        /**
-         * Like [MCP], but including raw report content, which can contain personal data.
-         */
-        MCP_WITH_REPORT_CONTENT,
         VIEW,
         EDIT,
         ADMIN

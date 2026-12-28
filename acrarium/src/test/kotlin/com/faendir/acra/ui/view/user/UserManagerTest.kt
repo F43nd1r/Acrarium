@@ -28,10 +28,11 @@ import com.github.mvysny.kaributesting.v10._get
 import com.github.mvysny.kaributesting.v10._getCellComponent
 import com.github.mvysny.kaributesting.v10._value
 import com.github.mvysny.kaributesting.v10.getSuggestions
+import com.vaadin.flow.component.Component
+import com.vaadin.flow.component.checkbox.Checkbox
 import com.vaadin.flow.component.combobox.ComboBox
 import com.vaadin.flow.component.grid.Grid
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.EnumSource
+import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import strikt.api.expectThat
 import strikt.assertions.containsExactly
@@ -46,21 +47,37 @@ class UserManagerTest(
         requiredAuthorities = setOf(Role.USER, Role.ADMIN)
     )
 
-    @ParameterizedTest
-    @EnumSource(Permission.Level::class, names = ["MCP", "MCP_WITH_REPORT_CONTENT"])
-    fun `should be able to grant mcp permission`(level: Permission.Level) {
+    @Test
+    fun `should be able to grant mcp permission`() {
         val username = testDataBuilder.createUser(roles = arrayOf(Role.USER))
         val appId = testDataBuilder.createApp(name = "app")
         reload()
 
-        val grid = _get<Grid<UserAuthorities>>()
         @Suppress("UNCHECKED_CAST")
-        val permissionSelect =
-            grid._getCellComponent(grid._findAll().indexOfFirst { it.username == username }, Messages.ACCESS_PERMISSION + "app") as ComboBox<Permission.Level>
-        expectThat(permissionSelect.getSuggestions()).containsExactly("NONE", "MCP", grid.getTranslation(Messages.MCP_WITH_REPORT_CONTENT), "VIEW", "EDIT", "ADMIN")
+        val permissionSelect = cell(username, Messages.ACCESS_PERMISSION + "app") as ComboBox<Permission.Level>
+        expectThat(permissionSelect.getSuggestions()).containsExactly("NONE", "MCP", "VIEW", "EDIT", "ADMIN")
 
-        permissionSelect._value = level
+        permissionSelect._value = Permission.Level.MCP
 
-        expectThat(userRepository.getAuthorities(username)).containsExactlyInAnyOrder(Role.USER, Permission(appId, level))
+        expectThat(userRepository.getAuthorities(username)).containsExactlyInAnyOrder(Role.USER, Permission(appId, Permission.Level.MCP))
+    }
+
+    @Test
+    fun `should be able to toggle mcp report content per user`() {
+        val username = testDataBuilder.createUser(roles = arrayOf(Role.USER))
+        val otherUsername = testDataBuilder.createUser(roles = arrayOf(Role.USER))
+        reload()
+
+        (cell(username, Messages.MCP_REPORT_CONTENT) as Checkbox)._value = true
+        expectThat(userRepository.getAuthorities(username)).containsExactlyInAnyOrder(Role.USER, Role.MCP_REPORT_CONTENT)
+        expectThat(userRepository.getAuthorities(otherUsername)).containsExactly(Role.USER)
+
+        (cell(username, Messages.MCP_REPORT_CONTENT) as Checkbox)._value = false
+        expectThat(userRepository.getAuthorities(username)).containsExactly(Role.USER)
+    }
+
+    private fun cell(username: String, columnKey: String): Component {
+        val grid = _get<Grid<UserAuthorities>>()
+        return grid._getCellComponent(grid._findAll().indexOfFirst { it.username == username }, columnKey)
     }
 }

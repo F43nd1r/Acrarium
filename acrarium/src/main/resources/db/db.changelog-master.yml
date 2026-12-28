@@ -1019,3 +1019,17 @@ databaseChangeLog:
                 AND `user_username` NOT IN (SELECT `user_username` FROM `user_roles` WHERE `roles` = 'USER');
               INSERT IGNORE INTO `user_roles` (`user_username`, `roles`) SELECT `user_username`, 'USER' FROM `user_roles` WHERE `roles` = 'MCP';
               DELETE FROM `user_roles` WHERE `roles` = 'MCP';
+  - changeSet:
+      id: 2.0.0-replace-mcp-with-report-content-level-with-role
+      author: *F43ND1R
+      comment: |
+        Development versions had a permission level for raw report content via MCP, which is now a role applying to all apps of a user.
+        It is only granted to users which had this level for all apps they can access via MCP, so nobody gains access to further raw report content.
+      changes:
+        - sql:
+            sql: |
+              INSERT IGNORE INTO `user_roles` (`user_username`, `roles`)
+                SELECT DISTINCT `user_username`, 'MCP_REPORT_CONTENT' FROM `user_permissions` WHERE `level` = 'MCP_WITH_REPORT_CONTENT'
+                AND `user_username` NOT IN (SELECT `user_username` FROM `user_permissions` WHERE `level` IN ('MCP', 'VIEW', 'EDIT', 'ADMIN'))
+                AND `user_username` NOT IN (SELECT `user_username` FROM `user_roles` WHERE `roles` = 'ADMIN');
+              UPDATE `user_permissions` SET `level` = 'MCP' WHERE `level` = 'MCP_WITH_REPORT_CONTENT';

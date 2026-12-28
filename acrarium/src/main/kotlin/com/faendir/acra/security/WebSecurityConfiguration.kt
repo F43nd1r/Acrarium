@@ -15,7 +15,6 @@
  */
 package com.faendir.acra.security
 
-import com.faendir.acra.mcp.McpReportContentPermission
 import com.faendir.acra.mcp.McpServerConfiguration.Companion.MCP_PATH
 import com.faendir.acra.persistence.user.Permission
 import com.faendir.acra.persistence.user.Role
@@ -137,11 +136,5 @@ class WebSecurityConfiguration(private val userRepository: UserRepository) {
 private fun Authentication.withMcpPermissions(): Authentication = UsernamePasswordAuthenticationToken(
     name,
     null,
-    authorities.flatMap {
-        when {
-            it !is Permission || it.level < Permission.Level.MCP -> listOf(it)
-            it.level == Permission.Level.MCP_WITH_REPORT_CONTENT -> listOf(it.copy(level = Permission.Level.VIEW), McpReportContentPermission(it.appId))
-            else -> listOf(it.copy(level = Permission.Level.VIEW))
-        }
-    }
+    authorities.map { if (it is Permission && it.level >= Permission.Level.MCP) it.copy(level = Permission.Level.VIEW) else it }
 )
