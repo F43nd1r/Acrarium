@@ -31,7 +31,6 @@ import com.faendir.acra.ui.component.dialog.ValidatedField
 import com.faendir.acra.ui.component.dialog.confirmButtons
 import com.faendir.acra.ui.component.dialog.createButton
 import com.faendir.acra.ui.component.dialog.showFluentDialog
-import com.faendir.acra.ui.component.grid.BasicLayoutPersistingFilterableGrid
 import com.faendir.acra.ui.component.grid.column
 import com.faendir.acra.ui.component.grid.renderer.ButtonRenderer
 import com.faendir.acra.ui.ext.basicLayoutPersistingFilterableGrid
@@ -64,14 +63,34 @@ class UserManager(private val userRepository: UserRepository, private val appRep
                     setCaption(Messages.USERNAME)
                     flexGrow = 1
                 }
-                // admins must not lock themselves out
-                roleColumn(Role.USER, Messages.UI_ACCESS, canChangeSelf = false)
-                roleColumn(Role.ADMIN, Messages.ADMIN, canChangeSelf = false)
-                roleColumn(Role.API, Messages.API)
-                roleColumn(Role.MCP, Messages.MCP)
+                column(ComponentRenderer { user: UserAuthorities ->
+                    Checkbox(user.roles.contains(Role.ADMIN)).apply {
+                        addValueChangeListener {
+                            userRepository.setRole(user.username, Role.ADMIN, it.value)
+                            dataProvider.refreshAll()
+                        }
+                        isEnabled = user.username != SecurityUtils.getUsername()
+                    }
+                }) {
+                    setCaption(Messages.ADMIN)
+                }
+                column(ComponentRenderer { user: UserAuthorities ->
+                    Checkbox(user.roles.contains(Role.API)).apply {
+                        addValueChangeListener {
+                            userRepository.setRole(user.username, Role.API, it.value)
+                            if (user.username == SecurityUtils.getUsername()) {
+                                SecurityUtils.setAuthorities(userRepository.getAuthorities(user.username))
+                            }
+                            dataProvider.refreshAll()
+                        }
+                    }
+                }) {
+                    setCaption(Messages.API)
+                }
                 forEach(appRepository.getAllNames()) { app ->
                     column(ComponentRenderer { user: UserAuthorities ->
                         ComboBox(null, *Permission.Level.values()).apply {
+                            setItemLabelGenerator { if (it == Permission.Level.MCP_WITH_REPORT_CONTENT) getTranslation(Messages.MCP_WITH_REPORT_CONTENT) else it.name }
                             value = user.getPermissionLevel(app.id)
                             addValueChangeListener {
                                 userRepository.setPermission(user.username, app.id, it.value)
@@ -114,28 +133,6 @@ class UserManager(private val userRepository: UserRepository, private val appRep
                     }
                 }
             }
-        }
-    }
-
-    private fun BasicLayoutPersistingFilterableGrid<UserAuthorities, Nothing, UserAuthorities.Sort>.roleColumn(
-        role: Role,
-        captionId: String,
-        canChangeSelf: Boolean = true
-    ) {
-        column(ComponentRenderer { user: UserAuthorities ->
-            val isSelf = user.username == SecurityUtils.getUsername()
-            Checkbox(user.roles.contains(role)).apply {
-                addValueChangeListener {
-                    userRepository.setRole(user.username, role, it.value)
-                    if (isSelf) {
-                        SecurityUtils.setAuthorities(userRepository.getAuthorities(user.username))
-                    }
-                    dataProvider.refreshAll()
-                }
-                isEnabled = canChangeSelf || !isSelf
-            }
-        }) {
-            setCaption(captionId)
         }
     }
 

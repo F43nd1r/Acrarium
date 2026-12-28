@@ -217,6 +217,16 @@ class AppRepositoryTest(
             expectThat(appRepository.getVisibleIds()).isEmpty()
         }
 
+        @Test
+        fun `should not return apps with explicit mcp permission`() {
+            val app1 = testDataBuilder.createApp()
+            for (role in listOf(Role.USER, Role.ADMIN)) {
+                SecurityContextHolder.setContext(SecurityContextImpl(TestingAuthenticationToken("test", "", listOf(Role.USER, role, Permission(app1, Permission.Level.MCP)))))
+
+                expectThat(appRepository.getVisibleIds()).isEmpty()
+            }
+        }
+
     }
 
     @Nested

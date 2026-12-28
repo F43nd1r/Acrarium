@@ -15,6 +15,7 @@
  */
 package com.faendir.acra.mcp
 
+import com.faendir.acra.security.SecurityUtils
 import io.modelcontextprotocol.server.McpServer.StatelessSyncSpecification
 import org.springframework.ai.mcp.customizer.McpServerCustomizer
 import org.springframework.boot.info.BuildProperties
@@ -27,8 +28,11 @@ import org.springframework.context.annotation.Configuration
 @Configuration
 class McpServerConfiguration {
     @Bean
-    fun mcpServerVersionCustomizer(buildProperties: BuildProperties): McpServerCustomizer<StatelessSyncSpecification> =
-        McpServerCustomizer { it.serverInfo("acrarium", buildProperties.version ?: "unknown") }
+    fun mcpServerCustomizer(buildProperties: BuildProperties): McpServerCustomizer<StatelessSyncSpecification> = McpServerCustomizer {
+        it.serverInfo("acrarium", buildProperties.version ?: "unknown")
+        // only hides the tool, access is enforced by the tool itself
+        it.addToolFilter { _, tool -> tool.name() != REPORT_CONTENT_TOOL_NAME || SecurityUtils.getAuthorities().any { it is McpReportContentPermission } }
+    }
 
     companion object {
         const val MCP_PATH = "mcp"

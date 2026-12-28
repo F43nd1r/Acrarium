@@ -83,7 +83,7 @@ class AppRepository(private val jooq: DSLContext, private val userRepository: Us
         ensureCustomColumns()
     }
 
-    @PreAuthorize("isUser() || isApi()")
+    @PreAuthorize("isUser()")
     fun getVisibleIds(): List<AppId> = jooq.select(APP.ID.NOT_NULL).from(APP).where(hasViewPermission()).fetchList()
 
     @PreAuthorize("isAdmin()")
@@ -140,7 +140,7 @@ class AppRepository(private val jooq: DSLContext, private val userRepository: Us
         }
     }
 
-    @PreAuthorize("isUser() || isMcp()")
+    @PreAuthorize("isUser()")
     fun getProvider() = object : AcrariumDataProvider<AppStats, Nothing, AppStats.Sort>() {
         override fun fetch(filters: Set<Nothing>, sort: List<AcrariumSort<AppStats.Sort>>, offset: Int, limit: Int) = jooq.select(
             APP.ID,
@@ -169,7 +169,7 @@ class AppRepository(private val jooq: DSLContext, private val userRepository: Us
     private fun hasViewPermission(): Condition {
         val permissions = SecurityUtils.getAuthorities().filterIsInstance<Permission>()
         return if (SecurityUtils.hasRole(Role.ADMIN)) {
-            APP.ID.notIn(permissions.filter { it.level == Permission.Level.NONE }.map { it.appId })
+            APP.ID.notIn(permissions.filter { it.level < Permission.Level.VIEW }.map { it.appId })
         } else {
             APP.ID.`in`(permissions.filter { it.level >= Permission.Level.VIEW }.map { it.appId })
         }

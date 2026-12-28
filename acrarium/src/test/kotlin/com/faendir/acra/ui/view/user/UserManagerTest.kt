@@ -19,6 +19,7 @@ import com.faendir.acra.common.UiParams
 import com.faendir.acra.common.UiTest
 import com.faendir.acra.i18n.Messages
 import com.faendir.acra.persistence.TestDataBuilder
+import com.faendir.acra.persistence.user.Permission
 import com.faendir.acra.persistence.user.Role
 import com.faendir.acra.persistence.user.UserAuthorities
 import com.faendir.acra.persistence.user.UserRepository
@@ -26,15 +27,15 @@ import com.github.mvysny.kaributesting.v10._findAll
 import com.github.mvysny.kaributesting.v10._get
 import com.github.mvysny.kaributesting.v10._getCellComponent
 import com.github.mvysny.kaributesting.v10._value
-import com.vaadin.flow.component.checkbox.Checkbox
+import com.github.mvysny.kaributesting.v10.getSuggestions
+import com.vaadin.flow.component.combobox.ComboBox
 import com.vaadin.flow.component.grid.Grid
-import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.beans.factory.annotation.Autowired
 import strikt.api.expectThat
 import strikt.assertions.containsExactly
 import strikt.assertions.containsExactlyInAnyOrder
-import strikt.assertions.isFalse
-import strikt.assertions.isTrue
 
 class UserManagerTest(
     @Autowired private val userRepository: UserRepository,
@@ -45,38 +46,21 @@ class UserManagerTest(
         requiredAuthorities = setOf(Role.USER, Role.ADMIN)
     )
 
-    @Test
-    fun `should be able to create users which can only use mcp`() {
+    @ParameterizedTest
+    @EnumSource(Permission.Level::class, names = ["MCP", "MCP_WITH_REPORT_CONTENT"])
+    fun `should be able to grant mcp permission`(level: Permission.Level) {
         val username = testDataBuilder.createUser(roles = arrayOf(Role.USER))
+        val appId = testDataBuilder.createApp(name = "app")
         reload()
 
-        toggle(username, Messages.MCP)
-        expectThat(userRepository.getAuthorities(username)).containsExactlyInAnyOrder(Role.USER, Role.MCP)
-
-        toggle(username, Messages.UI_ACCESS)
-        expectThat(userRepository.getAuthorities(username)).containsExactly(Role.MCP)
-        expectThat(checkbox(username, Messages.UI_ACCESS).value).isFalse()
-        expectThat(checkbox(username, Messages.MCP).value).isTrue()
-    }
-
-    @Test
-    fun `should not be able to lock oneself out`() {
-        testDataBuilder.createUser(username = TEST_USER, roles = arrayOf(Role.USER, Role.ADMIN))
-        reload()
-
-        expectThat(checkbox(TEST_USER, Messages.UI_ACCESS).isEnabled).isFalse()
-        expectThat(checkbox(TEST_USER, Messages.ADMIN).isEnabled).isFalse()
-        expectThat(checkbox(TEST_USER, Messages.API).isEnabled).isTrue()
-        expectThat(checkbox(TEST_USER, Messages.MCP).isEnabled).isTrue()
-    }
-
-    private fun checkbox(username: String, captionId: String): Checkbox {
         val grid = _get<Grid<UserAuthorities>>()
-        return grid._getCellComponent(grid._findAll().indexOfFirst { it.username == username }, captionId) as Checkbox
-    }
+        @Suppress("UNCHECKED_CAST")
+        val permissionSelect =
+            grid._getCellComponent(grid._findAll().indexOfFirst { it.username == username }, Messages.ACCESS_PERMISSION + "app") as ComboBox<Permission.Level>
+        expectThat(permissionSelect.getSuggestions()).containsExactly("NONE", "MCP", grid.getTranslation(Messages.MCP_WITH_REPORT_CONTENT), "VIEW", "EDIT", "ADMIN")
 
-    private fun toggle(username: String, captionId: String) {
-        val checkbox = checkbox(username, captionId)
-        checkbox._value = !checkbox.value
+        permissionSelect._value = level
+
+        expectThat(userRepository.getAuthorities(username)).containsExactlyInAnyOrder(Role.USER, Permission(appId, level))
     }
 }

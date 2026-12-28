@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test
 import org.testcontainers.containers.MySQLContainer
 import org.testcontainers.utility.DockerImageName
 import strikt.api.expectThat
+import strikt.assertions.containsExactlyInAnyOrder
 import strikt.assertions.isEqualTo
 
 class LiquibaseMigrationTest {
@@ -68,6 +69,55 @@ class LiquibaseMigrationTest {
                         }
 
                         liquibase.update(Contexts(), LabelExpression())
+                    }
+                }
+            }
+    }
+
+    @Test
+    fun `should replace mcp role with permission level`() {
+        MySQLContainer(DockerImageName.parse("mysql:8.0.39"))
+            .withDatabaseName("acrarium")
+            .withCommand("--log-bin-trust-function-creators=1")
+            .use { container ->
+                container.start()
+                container.createConnection("").use { connection ->
+                    val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
+                    Liquibase("db/db.changelog-master.yml", ClassLoaderResourceAccessor(), database).use { liquibase ->
+                        val previousChangeSets = liquibase.listUnrunChangeSets(Contexts(), LabelExpression())
+                            .indexOfFirst { it.id == "2.0.0-replace-mcp-role-with-permission-level" }
+                        liquibase.update(previousChangeSets, Contexts(), LabelExpression())
+                        connection.createStatement().use { statement ->
+                            statement.executeUpdate(
+                                "INSERT INTO user (username, password) VALUES ('mcp-only', ''), ('mcp-and-ui', ''), ('ui-only', ''), ('reporter1', ''), ('reporter2', '')"
+                            )
+                            statement.executeUpdate("INSERT INTO app (id, name, reporter_username) VALUES (1, 'app1', 'reporter1'), (2, 'app2', 'reporter2')")
+                            statement.executeUpdate(
+                                "INSERT INTO user_roles (user_username, roles) VALUES " +
+                                        "('mcp-only', 'MCP'), ('mcp-and-ui', 'MCP'), ('mcp-and-ui', 'USER'), ('ui-only', 'USER'), ('reporter1', 'REPORTER')"
+                            )
+                            statement.executeUpdate(
+                                "INSERT INTO user_permissions (user_username, app_id, level) VALUES " +
+                                        "('mcp-only', 1, 'EDIT'), ('mcp-only', 2, 'NONE'), ('mcp-and-ui', 1, 'EDIT'), ('ui-only', 1, 'VIEW')"
+                            )
+                        }
+
+                        liquibase.update(Contexts(), LabelExpression())
+
+                        connection.createStatement().use { statement ->
+                            val roles = statement.executeQuery("SELECT user_username, roles FROM user_roles").use { result ->
+                                generateSequence { if (result.next()) result.getString(1) to result.getString(2) else null }.toList()
+                            }
+                            expectThat(roles).containsExactlyInAnyOrder(
+                                "mcp-only" to "USER", "mcp-and-ui" to "USER", "ui-only" to "USER", "reporter1" to "REPORTER"
+                            )
+                            val permissions = statement.executeQuery("SELECT user_username, app_id, level FROM user_permissions").use { result ->
+                                generateSequence { if (result.next()) Triple(result.getString(1), result.getInt(2), result.getString(3)) else null }.toList()
+                            }
+                            expectThat(permissions).containsExactlyInAnyOrder(
+                                Triple("mcp-only", 1, "MCP"), Triple("mcp-only", 2, "NONE"), Triple("mcp-and-ui", 1, "EDIT"), Triple("ui-only", 1, "VIEW")
+                            )
+                        }
                     }
                 }
             }

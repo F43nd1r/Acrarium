@@ -53,7 +53,7 @@ private const val OFFSET_DESCRIPTION = "Number of results to skip, for paginatio
  * so repository method security restricts agents to the apps their user has access to.
  */
 @Component
-@PreAuthorize("isMcp()")
+@PreAuthorize("isUser()")
 class McpTools(
     private val appRepository: AppRepository,
     private val bugRepository: BugRepository,

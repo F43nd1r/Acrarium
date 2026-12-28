@@ -127,17 +127,10 @@ class UserRepository(private val jooq: DSLContext, private val passwordEncoder: 
 
     fun hasAnyAdmin(): Boolean = jooq.selectOne().from(USER_ROLES).where(USER_ROLES.ROLES.eq(Role.ADMIN.name)).limit(1).fetchValue() != null
 
-    /**
-     * Provides all users except the technical reporter users, which are managed together with their app.
-     */
     @PreAuthorize("isAdmin()")
     fun getProvider(): AcrariumDataProvider<UserAuthorities, Nothing, UserAuthorities.Sort> =
         object : AcrariumDataProvider<UserAuthorities, Nothing, UserAuthorities.Sort>() {
-            private val PAGE_USERNAME = USER.USERNAME.NOT_NULL.`as`("page_username")
-            private val isNotReporter = USER.USERNAME.notIn(
-                DSL.select(USER_ROLES.USER_USERNAME).from(USER_ROLES).where(USER_ROLES.ROLES.eq(Role.REPORTER.name))
-            )
-
+            private val USERNAME_FROM_ROLE = USER_ROLES.USER_USERNAME.NOT_NULL.`as`("username_from_role")
             override fun fetch(
                 filters: Set<Nothing>,
                 sort: List<AcrariumSort<UserAuthorities.Sort>>,
@@ -145,26 +138,25 @@ class UserRepository(private val jooq: DSLContext, private val passwordEncoder: 
                 limit: Int
             ): Stream<UserAuthorities> =
                 jooq.select(
-                    PAGE_USERNAME,
+                    USERNAME_FROM_ROLE,
                     USER_ROLES.ROLES,
                     USER_PERMISSIONS.APP_ID,
                     USER_PERMISSIONS.LEVEL,
                 )
                     .from(
-                        DSL.select(PAGE_USERNAME).from(USER).where(isNotReporter)
+                        DSL.selectDistinct(USERNAME_FROM_ROLE).from(USER_ROLES).where(USER_ROLES.ROLES.eq(Role.USER.name))
                             .orderBy(sort.asOrderFields())
                             .offset(offset)
                             .limit(limit)
                     )
-                    .join(USER).on(USER.USERNAME.eq(PAGE_USERNAME))
-                    .leftJoin(USER_ROLES).on(USER_ROLES.USER_USERNAME.eq(PAGE_USERNAME))
-                    .leftJoin(USER_PERMISSIONS).on(USER_PERMISSIONS.USER_USERNAME.eq(PAGE_USERNAME))
+                    .join(USER_ROLES).on(USER_ROLES.USER_USERNAME.eq(USERNAME_FROM_ROLE))
+                    .leftJoin(USER_PERMISSIONS).on(USER_PERMISSIONS.USER_USERNAME.eq(USERNAME_FROM_ROLE))
                     .orderBy(sort.asOrderFields())
-                    .fetchGroups(PAGE_USERNAME)
+                    .fetchGroups(USERNAME_FROM_ROLE)
                     .map { (username, rows) ->
                         UserAuthorities(
                             username,
-                            rows.mapNotNullTo(mutableSetOf()) { row -> row[USER_ROLES.ROLES]?.let(Role::valueOf) },
+                            rows.intoSet(USER_ROLES.ROLES, Role::class.java),
                             rows.intoSet {
                                 val appId = it[USER_PERMISSIONS.APP_ID]
                                 val level = it[USER_PERMISSIONS.LEVEL]
@@ -175,7 +167,7 @@ class UserRepository(private val jooq: DSLContext, private val passwordEncoder: 
                     .stream()
 
             override fun size(filters: Set<Nothing>): Int =
-                jooq.selectCount().from(USER).where(isNotReporter).fetchValue() ?: 0
+                jooq.select(DSL.countDistinct(USER_ROLES.USER_USERNAME)).from(USER_ROLES).where(USER_ROLES.ROLES.eq(Role.USER.name)).fetchValue() ?: 0
         }
 }
 

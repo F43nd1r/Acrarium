@@ -26,6 +26,8 @@ import com.faendir.acra.withAuth
 import io.modelcontextprotocol.json.McpJsonDefaults
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.resttestclient.TestRestTemplate
 import org.springframework.boot.test.context.SpringBootTest
@@ -36,7 +38,6 @@ import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
-import org.springframework.test.context.TestPropertySource
 import strikt.api.expectThat
 import strikt.assertions.all
 import strikt.assertions.contains
@@ -79,8 +80,8 @@ abstract class McpIntegrationTestBase(
             hiddenBug = testDataBuilder.createBug(hiddenApp)
             hiddenReport = testDataBuilder.createReport(hiddenApp, hiddenBug)
             username = "mcp-${UUID.randomUUID()}"
-            userRepository.create(username, PASSWORD, null, Role.MCP)
-            userRepository.setPermission(username, accessibleApp, Permission.Level.VIEW)
+            userRepository.create(username, PASSWORD, null, Role.USER, Role.API)
+            userRepository.setPermission(username, accessibleApp, Permission.Level.MCP)
         }
     }
 
@@ -156,9 +157,9 @@ class McpIntegrationTest(
     }
 
     @Test
-    fun `should reject users without mcp role`() {
-        val username = "user-${UUID.randomUUID()}"
-        withAuth(Role.ADMIN) { userRepository.create(username, "password", null, Role.USER, Role.API) }
+    fun `should reject reporters`() {
+        val username = "reporter-${UUID.randomUUID()}"
+        withAuth(Role.ADMIN) { userRepository.create(username, "password", null, Role.REPORTER) }
 
         val response = post(TestRestTemplate().withBasicAuth(username, "password"), rpc("tools/list"))
 
@@ -166,10 +167,21 @@ class McpIntegrationTest(
     }
 
     @Test
-    fun `mcp user should not have access to rest api`() {
-        val response = mcpTemplate().getForEntity("http://localhost:$port/api/apps", String::class.java)
+    fun `mcp permission should not grant access via rest api`() {
+        fun get(path: String) = mcpTemplate().getForEntity("http://localhost:$port/api/$path", String::class.java)
 
-        expectThat(response.statusCode).isEqualTo(HttpStatus.FORBIDDEN)
+        expectThat(get("apps").body).isEqualTo("[]")
+        for (path in listOf("apps/$accessibleApp", "apps/$accessibleApp/bugs", "bugs/$accessibleBug", "apps/$accessibleApp/reports", "reports/$accessibleReport")) {
+            expectThat(get(path).statusCode).describedAs(path).isEqualTo(HttpStatus.FORBIDDEN)
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Permission.Level::class, names = ["NONE"], mode = EnumSource.Mode.EXCLUDE)
+    fun `should grant access with mcp permission or higher`(level: Permission.Level) {
+        withAuth(Role.ADMIN) { userRepository.setPermission(username, accessibleApp, level) }
+
+        expectThat(callTool("get_report", mapOf("reportId" to accessibleReport))["id"].asString()).isEqualTo(accessibleReport)
     }
 
     @Test
@@ -271,12 +283,7 @@ class McpIntegrationTest(
 
     @Test
     fun `should not provide raw report content by default`() {
-        val response = post(mcpTemplate(), rpc("tools/call", mapOf("name" to "get_report_content", "arguments" to mapOf("reportId" to accessibleReport))))
-
-        expectThat(response.body!!) {
-            contains("error")
-            not().contains(SENSITIVE)
-        }
+        expectThat(expectToolError("get_report_content", mapOf("reportId" to accessibleReport))).not().contains(SENSITIVE)
     }
 
     @Test
@@ -309,13 +316,36 @@ class McpIntegrationTest(
 }
 
 @AcrariumTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = ["acrarium.mcp.expose-report-content=true"])
 class McpReportContentIntegrationTest(
     @Autowired testDataBuilder: TestDataBuilder,
     @Autowired userRepository: UserRepository,
     @Autowired jsonMapper: JsonMapper,
     @LocalServerPort port: Int,
 ) : McpIntegrationTestBase(testDataBuilder, userRepository, jsonMapper, port) {
+    @BeforeEach
+    fun enableReportContent() = setLevel(accessibleApp, Permission.Level.MCP_WITH_REPORT_CONTENT)
+
+    private fun setLevel(appId: AppId, level: Permission.Level) = withAuth(Role.ADMIN) { userRepository.setPermission(username, appId, level) }
+
+    @ParameterizedTest
+    @EnumSource(Permission.Level::class, names = ["MCP_WITH_REPORT_CONTENT"], mode = EnumSource.Mode.EXCLUDE)
+    fun `should only be available if explicitly granted`(level: Permission.Level) {
+        expectThat(listTools().keys).contains("get_report_content")
+
+        setLevel(accessibleApp, level)
+
+        expectThat(listTools().keys).doesNotContain("get_report_content")
+        expectThat(expectToolError("get_report_content", mapOf("reportId" to accessibleReport))).not().contains(SENSITIVE)
+    }
+
+    @ParameterizedTest
+    @EnumSource(Permission.Level::class, names = ["MCP_WITH_REPORT_CONTENT"], mode = EnumSource.Mode.EXCLUDE)
+    fun `should not be available for other apps`(level: Permission.Level) {
+        setLevel(hiddenApp, level)
+
+        expectToolError("get_report_content", mapOf("reportId" to hiddenReport))
+    }
+
     @Test
     fun `should return raw content`() {
         val result = callTool("get_report_content", mapOf("reportId" to accessibleReport))

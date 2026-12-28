@@ -15,7 +15,9 @@
  */
 package com.faendir.acra.security
 
+import com.faendir.acra.mcp.McpReportContentPermission
 import com.faendir.acra.mcp.McpServerConfiguration.Companion.MCP_PATH
+import com.faendir.acra.persistence.user.Permission
 import com.faendir.acra.persistence.user.Role
 import com.faendir.acra.persistence.user.UserRepository
 import com.faendir.acra.rest.RestApiInterface.Companion.API_PATH
@@ -92,12 +94,14 @@ class WebSecurityConfiguration(private val userRepository: UserRepository) {
 
     @Bean
     @Order(3)
-    fun mcpSecurityChain(http: HttpSecurity): SecurityFilterChain =
+    fun mcpSecurityChain(http: HttpSecurity, authenticationManager: AuthenticationManager): SecurityFilterChain =
         http.securityMatcher("/$MCP_PATH")
             .csrf { it.disable() }
             .anonymous { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
-            .authorizeHttpRequests { it.anyRequest().hasRole(Role.MCP.name) }
+            .authenticationManager { authenticationManager.authenticate(it).withMcpPermissions() }
+            // reporter credentials are shipped with the apps, so they must not have access
+            .authorizeHttpRequests { it.anyRequest().hasRole(Role.USER.name) }
             .httpBasic(Customizer.withDefaults())
             .build()
 
@@ -125,3 +129,19 @@ class WebSecurityConfiguration(private val userRepository: UserRepository) {
             .with(VaadinSecurityConfigurer.vaadin()) { vaadin -> vaadin.loginView(LoginView::class.java) }
             .build()
 }
+
+/**
+ * The MCP endpoint is read-only, so all apps with at least [Permission.Level.MCP] are viewable, regardless of the actual level.
+ * As this only applies to requests to the MCP endpoint, [Permission.Level.MCP] does not grant access via UI or REST API.
+ */
+private fun Authentication.withMcpPermissions(): Authentication = UsernamePasswordAuthenticationToken(
+    name,
+    null,
+    authorities.flatMap {
+        when {
+            it !is Permission || it.level < Permission.Level.MCP -> listOf(it)
+            it.level == Permission.Level.MCP_WITH_REPORT_CONTENT -> listOf(it.copy(level = Permission.Level.VIEW), McpReportContentPermission(it.appId))
+            else -> listOf(it.copy(level = Permission.Level.VIEW))
+        }
+    }
+)

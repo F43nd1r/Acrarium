@@ -68,6 +68,3 @@ vaadin:
 acrarium:
   message-ignore-pattern: "[0-9]{4,}"
   update-device-list: false
-  mcp:
-    # raw report content can contain personal data (e.g. user email, logcat), which MCP clients usually forward to a model provider
-    expose-report-content: false

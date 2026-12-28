@@ -1005,3 +1005,17 @@ databaseChangeLog:
                 DELETE FROM `report` WHERE `report`.`app_id` = OLD.`app_id` AND `report`.`version_code` = OLD.`code` AND `report`.`version_flavor` = OLD.`flavor`;
                 UPDATE `bug` SET `solved_version_code` = NULL, `solved_version_flavor` = NULL WHERE `bug`.`app_id` = OLD.`app_id` AND `bug`.`solved_version_code` = OLD.`code` AND `bug`.`solved_version_flavor` = OLD.`flavor`;
               END
+  - changeSet:
+      id: 2.0.0-replace-mcp-role-with-permission-level
+      author: *F43ND1R
+      comment: |
+        Development versions had a role for MCP access, and allowed to revoke UI access by removing the role USER.
+        MCP users without UI access must not gain any, therefore their permissions are reduced to the level MCP.
+      changes:
+        - sql:
+            sql: |
+              UPDATE `user_permissions` SET `level` = 'MCP' WHERE `level` IN ('VIEW', 'EDIT', 'ADMIN')
+                AND `user_username` IN (SELECT `user_username` FROM `user_roles` WHERE `roles` = 'MCP')
+                AND `user_username` NOT IN (SELECT `user_username` FROM `user_roles` WHERE `roles` = 'USER');
+              INSERT IGNORE INTO `user_roles` (`user_username`, `roles`) SELECT `user_username`, 'USER' FROM `user_roles` WHERE `roles` = 'MCP';
+              DELETE FROM `user_roles` WHERE `roles` = 'MCP';

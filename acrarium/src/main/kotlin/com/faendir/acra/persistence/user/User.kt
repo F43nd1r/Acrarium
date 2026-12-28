@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2022-2026 Lukas Morawietz (https://github.com/F43nd1r)
+ * (C) Copyright 2022 Lukas Morawietz (https://github.com/F43nd1r)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,7 +15,7 @@
  */
 package com.faendir.acra.persistence.user
 
-import com.faendir.acra.jooq.generated.tables.references.USER
+import com.faendir.acra.jooq.generated.tables.references.USER_ROLES
 import com.faendir.acra.persistence.SortDefinition
 import com.faendir.acra.persistence.app.AppId
 import org.jooq.Field
@@ -24,7 +24,7 @@ data class User(val username: String, val password: String, val mail: String?)
 
 data class UserAuthorities(val username: String, val roles: Set<Role>, val permissions: Set<Permission>) {
     enum class Sort(override val field: Field<*>) : SortDefinition {
-        USERNAME(USER.USERNAME)
+        USERNAME(USER_ROLES.USER_USERNAME)
     }
 
     fun getPermissionLevel(appId: AppId): Permission.Level {
