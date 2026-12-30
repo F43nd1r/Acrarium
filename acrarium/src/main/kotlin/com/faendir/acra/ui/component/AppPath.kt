@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2018-2023 Lukas Morawietz (https://github.com/F43nd1r)
+ * (C) Copyright 2018-2026 Lukas Morawietz (https://github.com/F43nd1r)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,6 +24,7 @@ import com.vaadin.flow.component.Component
 import com.vaadin.flow.component.DetachEvent
 import com.vaadin.flow.component.UI
 import com.vaadin.flow.component.tabs.Tab
+import com.vaadin.flow.dom.Element
 import com.vaadin.flow.router.*
 import com.vaadin.flow.shared.Registration
 import org.springframework.context.support.GenericApplicationContext
@@ -97,11 +98,18 @@ class AppPath(private val applicationContext: GenericApplicationContext) : SubTa
         TranslatableText(titleId, *params) {
         fun toTab(): Tab {
             val link = Translatable.createRouterLink(target, targetParams, id, *params)
-            link.addTranslatedListener { link.content.text?.let { link.content.element.setProperty("innerHTML", it.replace(".", ".<wbr>")) } }
+            link.addTranslatedListener { addLineBreakOpportunitiesAfterDots(link.content.element, link.content.text) }
             link.style["display"] = "block"
             link.style["overflow-wrap"] = "break-word"
             link.setWidthFull()
             return Tab(link)
         }
     }
+}
+
+fun addLineBreakOpportunitiesAfterDots(element: Element, text: String) {
+    val parts = text.split('.')
+    val children = parts.dropLast(1).flatMap { listOf(Element.createText("$it."), Element("wbr")) } + Element.createText(parts.last())
+    element.removeAllChildren()
+    element.appendChild(children)
 }

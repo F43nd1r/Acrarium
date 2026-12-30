@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2018-2023 Lukas Morawietz (https://github.com/F43nd1r)
+ * (C) Copyright 2018-2026 Lukas Morawietz (https://github.com/F43nd1r)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -25,30 +25,29 @@ import com.vaadin.flow.i18n.LocaleChangeEvent
 import com.vaadin.flow.i18n.LocaleChangeObserver
 import com.vaadin.flow.router.RouteConfiguration
 import com.vaadin.flow.server.VaadinRequest
-import com.vaadin.flow.server.VaadinService
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.stereotype.Component
+import org.springframework.web.util.HtmlUtils
 
 class ConfigurationLabel private constructor(
-    @Value("\${server.context-path}")
-    private val baseUrl: String?
+    private val baseUrl: String?,
+    private val reporter: Reporter,
 ) : Span(""), LocaleChangeObserver {
-    private lateinit var username: String
-    private lateinit var rawPassword: String
-
     override fun localeChange(event: LocaleChangeEvent) {
         val baseUrl = this.baseUrl ?: VaadinRequest.getCurrent().getHeader("host")
         element.setProperty(
             "innerHTML", getTranslation(
                 Messages.CONFIGURATION_LABEL,
-                baseUrl.ensureTrailing("/") + RouteConfiguration.forSessionScope().getUrl(Overview::class.java),
-                RestReportInterface.REPORT_PATH, username, rawPassword
+                HtmlUtils.htmlEscape(baseUrl.ensureTrailing("/") + RouteConfiguration.forSessionScope().getUrl(Overview::class.java)),
+                RestReportInterface.REPORT_PATH,
+                HtmlUtils.htmlEscape(reporter.username),
+                HtmlUtils.htmlEscape(reporter.rawPassword)
             )
         )
     }
 
-    companion object {
-        fun forReporter(reporter: Reporter): ConfigurationLabel =
-            VaadinService.getCurrent().instantiator.createComponent(ConfigurationLabel::class.java).also { it.username = reporter.username; it.rawPassword = reporter.rawPassword }
+    @Component
+    class Factory(@Value($$"${server.context-path}") private val baseUrl: String?) {
+        fun create(reporter: Reporter) = ConfigurationLabel(baseUrl, reporter)
     }
-
 }

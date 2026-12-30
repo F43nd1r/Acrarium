@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2017-2024 Lukas Morawietz (https://github.com/F43nd1r)
+ * (C) Copyright 2017-2026 Lukas Morawietz (https://github.com/F43nd1r)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,6 +24,7 @@ import com.faendir.acra.persistence.app.AppStats
 import com.faendir.acra.persistence.app.Reporter
 import com.faendir.acra.persistence.user.Role
 import com.faendir.acra.security.SecurityUtils
+import com.faendir.acra.ui.component.ConfigurationLabel
 import com.faendir.acra.ui.component.HasAcrariumTitle
 import com.faendir.acra.ui.component.dialog.closeButton
 import com.faendir.acra.ui.component.dialog.createButton
@@ -47,7 +48,11 @@ import org.json.JSONObject
 
 @View
 @Route(value = "", layout = MainView::class)
-class Overview(private val appRepository: AppRepository, private val reportService: ReportService) : Composite<VerticalLayout>(), HasAcrariumTitle {
+class Overview(
+    private val appRepository: AppRepository,
+    private val reportService: ReportService,
+    configurationLabelFactory: ConfigurationLabel.Factory,
+) : Composite<VerticalLayout>(), HasAcrariumTitle {
     init {
         content {
             setSizeFull()
@@ -80,7 +85,7 @@ class Overview(private val appRepository: AppRepository, private val reportServi
                             val name = translatableTextField(Messages.NAME)
                             createButton {
                                 showFluentDialog {
-                                    configurationLabel(appRepository.create(name.getContent().value))
+                                    add(configurationLabelFactory.create(appRepository.create(name.getContent().value)))
                                     closeButton()
                                 }
                                 grid.dataProvider.refreshAll()
@@ -102,7 +107,7 @@ class Overview(private val appRepository: AppRepository, private val reportServi
                                 val importResult = importFromAcraStorage(host.getValue(), port.getValue().toInt(), ssl.getValue(), databaseName.getValue())
                                 showFluentDialog {
                                     translatableSpan(Messages.IMPORT_SUCCESS, importResult.successCount, importResult.totalCount)
-                                    configurationLabel(importResult.reporter)
+                                    add(configurationLabelFactory.create(importResult.reporter))
                                     closeButton()
                                 }
                                 grid.dataProvider.refreshAll()

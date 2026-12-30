@@ -17,7 +17,6 @@ package com.faendir.acra.ui.ext
 
 import com.faendir.acra.dataprovider.AcrariumDataProvider
 import com.faendir.acra.domain.AvatarService
-import com.faendir.acra.persistence.app.Reporter
 import com.faendir.acra.persistence.user.Role
 import com.faendir.acra.ui.component.*
 import com.faendir.acra.ui.component.Translatable.Companion.createSpan
@@ -176,10 +175,6 @@ fun <T> HasComponents.acrariumGrid(content: Collection<T>, initializer: BasicCus
 
 fun HasComponents.translatableText(captionId: String, vararg params: Any, initializer: Text.() -> Unit = {}) {
     add(Translatable.createText(captionId, *params).with(initializer))
-}
-
-fun HasComponents.configurationLabel(user: Reporter) {
-    add(ConfigurationLabel.forReporter(user))
 }
 
 fun HasComponents.translatableRangeField(

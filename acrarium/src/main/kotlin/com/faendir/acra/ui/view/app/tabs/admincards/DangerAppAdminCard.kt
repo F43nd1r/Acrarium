@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2019-2023 Lukas Morawietz (https://github.com/F43nd1r)
+ * (C) Copyright 2019-2026 Lukas Morawietz (https://github.com/F43nd1r)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,6 +24,7 @@ import com.faendir.acra.persistence.report.ReportRepository
 import com.faendir.acra.persistence.user.Permission
 import com.faendir.acra.security.RequiresPermission
 import com.faendir.acra.ui.component.AdminCard
+import com.faendir.acra.ui.component.ConfigurationLabel
 import com.faendir.acra.ui.component.Translatable.Companion.createSpan
 import com.faendir.acra.ui.component.dialog.closeButton
 import com.faendir.acra.ui.component.dialog.confirmButtons
@@ -40,6 +41,7 @@ class DangerAppAdminCard(
     appRepository: AppRepository,
     reportRepository: ReportRepository,
     routeParams: RouteParams,
+    configurationLabelFactory: ConfigurationLabel.Factory,
 ) : AdminCard() {
     private val appId = routeParams.appId()
 
@@ -53,7 +55,7 @@ class DangerAppAdminCard(
                     translatableText(Messages.NEW_ACRA_CONFIG_CONFIRM)
                     confirmButtons {
                         showFluentDialog {
-                            configurationLabel(appRepository.recreateReporter(appId))
+                            add(configurationLabelFactory.create(appRepository.recreateReporter(appId)))
                             closeButton()
                         }
                     }
